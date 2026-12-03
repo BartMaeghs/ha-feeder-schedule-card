@@ -49,3 +49,18 @@ test('preview HTTP server serves every module in the application graph',{timeout
   assert.equal(rejected.status,404,'Non-preview files must remain inaccessible');
   await rejected.arrayBuffer();
 });
+
+test('HACS manifest targets the tested release bundle and hides branch builds',async()=>{
+  const readJson=async path=>JSON.parse(await readFile(new URL('../'+path,import.meta.url),'utf8'));
+  const manifest=await readJson('hacs.json');
+  assert.deepEqual(manifest,{
+    name:'Feeder Schedule Card',
+    filename:'feeder-schedule-card.js',
+    hide_default_branch:true
+  });
+  assert.deepEqual(await readdir(new URL('../dist/',import.meta.url)),[manifest.filename]);
+  const pkg=await readJson('package.json'),lock=await readJson('package-lock.json');
+  assert.match(pkg.version,/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+  assert.equal(lock.version,pkg.version);
+  assert.equal(lock.packages[''].version,pkg.version);
+});

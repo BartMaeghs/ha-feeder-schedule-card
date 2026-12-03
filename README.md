@@ -4,7 +4,20 @@ Development preview of a standalone Home Assistant dashboard card. No cloud serv
 
 ## Before testing on Home Assistant
 
-This is an alpha build, not a released or hardware-validated integration. Download the JavaScript artifact from a successful Actions run, serve it as a dashboard module resource, and add a custom card with type `custom:feeder-schedule-card`. Select a **dummy number entity first** using the card editor. Do not select a live feeder until native scheduling, permissions, restart recovery and hardware behaviour have been verified.
+This is alpha software, not yet hardware-validated. Select a **dummy number entity first** using the card editor. Do not select a live feeder until native scheduling, permissions, restart recovery and hardware behaviour have been verified.
+
+### Installation via HACS (once a public release exists)
+
+1. Open HACS, choose **Custom repositories**, and add `https://github.com/BartMaeghs/ha-feeder-schedule-card` with category **Dashboard**.
+2. Download a published version of Feeder Schedule Card. Enable pre-release versions if installing an alpha.
+3. Refresh the dashboard and add Feeder Schedule Card in the card editor (or use `type: custom:feeder-schedule-card` in a manual card).
+4. Select the dummy feeder and follow the setup instructions below.
+
+HACS installs the compiled JavaScript from the release; no separate integration, npm installation or source files are required. The default branch is not offered as an installable version.
+
+### Manual development installation
+
+Before the repository has a public release, download `feeder-schedule-card.js` from a successful Actions run and register it as a JavaScript module dashboard resource. Add `type: custom:feeder-schedule-card` and select the dummy feeder.
 
 An administrator selects Set up and confirms the warning. **Disable any previous feeding automation for the selected feeder first.** Setup creates one native input_text helper (255 characters) and one native time-pattern automation. It starts with an empty schedule; it never imports an old automation or silently reactivates a non-empty orphaned schedule. A normal user with entity control permissions can edit the helper and issue manual commands. Admin access is required to inspect automation configuration.
 
@@ -24,3 +37,13 @@ An administrator selects Set up and confirms the warning. **Disable any previous
 See [preview/README.md](preview/README.md). Run `npm ci`, `npx playwright install chromium`, `npm test`, `npm run test:e2e`, and `npm run test:visual` (Ubuntu 24.04 for matching visual baselines). CI uploads the standalone JavaScript and offline HTML after checks pass.
 
 Source modules separate schedule encoding, automation generation, provisioning, storage, rendering, dialogs and the configuration editor. The original prototype is retained in Git history, not in the active source tree.
+
+## Releasing
+
+The root `hacs.json` declares the exact JavaScript release filename. Normal CI validates the manifest, package/lockfile versions, compiled bundle and preview before browser tests.
+
+Before the first release, merge the approved changes to main, make the repository public and add relevant GitHub topics (for example `home-assistant`, `hacs` and `lovelace`). The repository must have a description, README and enabled issues. No release is created merely by pushing to develop or main.
+
+To publish, create and push a version tag matching `package.json` and `package-lock.json` on a commit contained in main, e.g. `v0.1.0-alpha.1`. The Release workflow checks those prerequisites, runs all tests against the tag, then publishes only `dist/feeder-schedule-card.js` as a GitHub release asset. Tags with a pre-release suffix are published as pre-releases. The workflow never overwrites existing releases.
+
+The official HACS validator runs after publication because it needs a public repository and a downloadable release asset. If validation fails, investigate before recommending installation; the release already exists. Re-run the failed validation job separately rather than recreating the release. A successful validator is not a substitute for live Home Assistant integration testing.
