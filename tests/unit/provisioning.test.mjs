@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {provision,saveSchedule,setupId,verifyManagedAutomation} from '../../src/schedule-backend.mjs';
+import {provision,verifyManagedAutomation} from '../../src/provisioning.mjs';
+import {saveSchedule} from '../../src/storage.mjs';
+import {setupId} from '../../src/identity.mjs';
 
 const feeder='number.cat', id=setupId(feeder);
 const helper='input_text.feeder_schedule_'+id;

@@ -27,16 +27,14 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run unit tests
         run: npm test
-      - name: Build standalone card
-        run: npm run build
+      - name: Build standalone card and HTML preview
+        run: npm run build:preview
       - name: Verify standalone bundle
         run: npm run test:build
-      - name: Build standalone HTML preview
-        run: node scripts/build-preview.mjs
       - name: Install Chromium for browser tests
         run: npx playwright install --with-deps chromium
       - name: Run browser regression tests
-        run: npx playwright test
+        run: npx playwright test --max-failures=1
       - name: Compare approved visual baselines
         run: npx playwright test --config playwright.visual.config.mjs --update-snapshots=none
       - name: Upload failed browser test diagnostics

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSimulator,SAMPLE_SCHEDULE} from '../../preview/simulator.mjs';
-import {provision,saveSchedule} from '../../src/schedule-backend.mjs';
+import {provision} from '../../src/provisioning.mjs';
+import {saveSchedule} from '../../src/storage.mjs';
 
 test('seeded simulator supports read and update from non-admin clients',async()=>{
   const sim=createSimulator(),a=sim.client({admin:false}),b=sim.client({admin:false});
@@ -42,4 +43,17 @@ test('one-shot failure injection and independent snapshots',async()=>{
   assert.equal(sim.snapshot()[sim.helper].state,SAMPLE_SCHEDULE);
   await u.hass.callService('input_text','set_value',{value:'[]'},{entity_id:sim.helper});
   assert.equal(sim.snapshot()[sim.helper].state,'[]');
+});
+
+test('external attribute changes publish independent snapshots without altering entity state',()=>{
+  const sim=createSimulator(),client=sim.client();
+  let observed;
+  const unsubscribe=client.subscribe(h=>observed=h.states[sim.feeder]);
+  const {step,...attributes}=observed.attributes;
+  sim.externalAttributes(sim.feeder,attributes);
+  assert.equal(observed.attributes.step,undefined);
+  assert.equal(observed.state,'1');
+  attributes.max=99;
+  assert.equal(sim.snapshot()[sim.feeder].attributes.max,5);
+  unsubscribe();
 });

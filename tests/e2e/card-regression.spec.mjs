@@ -1,38 +1,7 @@
 import {test, expect} from '@playwright/test';
 
-const INITIAL=[['07:00',2,1],['18:00',2,1]];
-const card=page=>page.locator('feeder-schedule-card').first();
-const row=(c,index)=>c.locator('.schedule-rows .row').nth(index);
-const button=(c,name)=>c.getByRole('button',{name:name==='Add feeding time'?'＋ Add feeding time':name,exact:true});
-const times=c=>c.locator('.schedule-rows .time-field');
-const schedule=page=>page.evaluate(()=>{
-  const s=window.preview.simulator;return JSON.parse(s.snapshot()[s.helper].state);
-});
-const expectSchedule=async(page,expected)=>expect.poll(()=>schedule(page)).toEqual(expected);
-const external=(page,value,kind='helper')=>page.evaluate(({value,kind})=>{
-  const s=window.preview.simulator;s.externalState(s[kind],value);
-},{value,kind});
-const failNext=(page,kind,key)=>page.evaluate(({kind,key})=>window.preview.simulator.failNext(kind,key),{kind,key});
-const feeds=page=>page.evaluate(()=>window.preview.simulator.feedCommands);
-const calls=page=>page.evaluate(()=>window.preview.simulator.calls);
-const clearCalls=page=>page.evaluate(()=>window.preview.simulator.clearCalls());
+import {INITIAL,card,row,button,times,schedule,expectSchedule,external,failNext,feeds,calls,clearCalls,open,setWheel,pick} from '../support/preview.mjs';
 
-async function open(page,query=''){
-  await page.goto('/'+query);
-  const c=card(page);
-  await expect(button(c,'Edit feeding time 07:00')).toBeVisible();
-  return c;
-}
-async function setWheel(c,name,value){
-  const wheel=c.getByRole('listbox',{name,exact:true});
-  // Exercise the real scrolling control, including its selected-option state.
-  await wheel.evaluate((el,v)=>{el.scrollTop=v*32;},value);
-  await expect(wheel.getByRole('option',{name:String(value).padStart(2,'0'),exact:true})).toHaveAttribute('aria-selected','true');
-}
-async function pick(c,from,h,m){
-  await button(c,'Edit feeding time '+from).click();
-  await setWheel(c,'hour',h);await setWheel(c,'minute',m);
-}
 test.afterEach(async({page})=>{
   // A deliberately failed write can leave unsaved state; avoid a beforeunload
   // dialog hanging browser teardown. This does not bypass any assertion.
@@ -342,4 +311,55 @@ test('failed save after removal reports an unsaved schedule without retrying',as
   await c.evaluate(el=>el.remove());
   await expect.poll(()=>page.evaluate(()=>window.detachedWarnings.length)).toBe(1);
   expect(await schedule(page)).toEqual(INITIAL);
+});
+
+test('capabilities lost during debounce preserve the edit and show a recoverable save error',async({page})=>{
+  const c=await open(page);
+  await clearCalls(page);
+  await c.evaluate(el=>{
+    const sim=window.preview.simulator;
+    const {step,...attributes}=sim.snapshot()[sim.feeder].attributes;
+    // Both operations happen in the same JS task, before the debounce timer.
+    el.shadowRoot.querySelector('[data-action="plus"][data-index="0"]').click();
+    sim.externalAttributes(sim.feeder,attributes);
+  });
+  await expect(c.getByRole('alert')).toHaveText('Feeder portion limits are unavailable or unsupported. Changes have not been saved.');
+  await expect(row(c,0).locator('.amount')).toHaveText('3');
+  await expect(button(c,'Retry')).toBeDisabled();
+  expect(await schedule(page)).toEqual(INITIAL);
+  expect((await calls(page)).filter(x=>x.key==='input_text.set_value')).toEqual([]);
+  await page.evaluate(()=>{
+    const sim=window.preview.simulator;
+    sim.externalAttributes(sim.feeder,{...sim.snapshot()[sim.feeder].attributes,step:1});
+  });
+  await expect(button(c,'Retry')).toBeEnabled();
+  await expect(c.getByRole('alert')).toBeVisible();
+  expect(await schedule(page)).toEqual(INITIAL);
+  await button(c,'Retry').click();
+  await expectSchedule(page,[['07:00',3,1],INITIAL[1]]);
+  await expect(c.getByRole('alert')).toHaveCount(0);
+  expect((await calls(page)).filter(x=>x.key==='input_text.set_value')).toHaveLength(1);
+  expect(await feeds(page)).toEqual([]);
+});
+
+test('retry after capability recovery does not overwrite a remote schedule change',async({page})=>{
+  const c=await open(page);
+  await clearCalls(page);
+  await c.evaluate(el=>{
+    const sim=window.preview.simulator;
+    const attributes=sim.snapshot()[sim.feeder].attributes;
+    el.shadowRoot.querySelector('[data-action="plus"][data-index="0"]').click();
+    sim.externalAttributes(sim.feeder,{...attributes,step:0.5});
+  });
+  await expect(c.getByRole('alert')).toContainText('Changes have not been saved.');
+  await external(page,'[["12:00",4,1]]');
+  await page.evaluate(()=>{
+    const sim=window.preview.simulator;
+    sim.externalAttributes(sim.feeder,{...sim.snapshot()[sim.feeder].attributes,step:1});
+  });
+  await button(c,'Retry').click();
+  await expect(c.getByRole('alert')).toContainText('Schedule changed elsewhere');
+  expect(await schedule(page)).toEqual([['12:00',4,1]]);
+  expect((await calls(page)).filter(x=>x.key==='input_text.set_value')).toEqual([]);
+  expect(await feeds(page)).toEqual([]);
 });

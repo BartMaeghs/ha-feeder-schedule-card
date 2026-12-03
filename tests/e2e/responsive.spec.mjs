@@ -1,6 +1,5 @@
 import {test,expect} from '@playwright/test';
-const card=page=>page.locator('feeder-schedule-card').first();
-const times=c=>c.locator('.schedule-rows .time-field');
+import {card,times,schedule,external,feeds} from '../support/preview.mjs';
 async function open(page,width,theme='light',height=900){
   await page.setViewportSize({width,height});
   await page.goto('/?theme='+theme);
@@ -90,12 +89,10 @@ for(const width of [320,1440]){
     await page.evaluate(()=>window.preview.simulator.setLatency(160));
     await c.getByRole('button',{name:'Increase portions',exact:true}).first().click();
     expect(await geometry(c)).toEqual(before);
-    await expect.poll(()=>page.evaluate(()=>{
-      const s=window.preview.simulator;return JSON.parse(s.snapshot()[s.helper].state)[0][1];
-    })).toBe(3);
+    await expect.poll(async()=> (await schedule(page))[0][1]).toBe(3);
     await expect.poll(()=>c.evaluate(el=>!el.saving&&!el.dirty)).toBe(true);
     expect(await geometry(c)).toEqual(before);
-    await page.evaluate(()=>{const s=window.preview.simulator;s.externalState(s.helper,'[["07:00",4,1],["18:00",2,1]]');});
+    await external(page,'[["07:00",4,1],["18:00",2,1]]');
     await expect(c.locator('.schedule-rows .amount').first()).toHaveText('4');
     expect(await geometry(c)).toEqual(before);
   });
@@ -122,7 +119,7 @@ test.describe('mobile touch',()=>{
     await c.getByRole('button',{name:'Feed now',exact:true}).tap();
     await expect(c.getByRole('dialog')).toBeVisible();
     await c.getByRole('button',{name:'Cancel',exact:true}).tap();
-    expect(await page.evaluate(()=>window.preview.simulator.feedCommands)).toEqual([]);
+    expect(await feeds(page)).toEqual([]);
     await checkLayout(c);
   });
 });

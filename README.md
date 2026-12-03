@@ -22,3 +22,5 @@ An administrator selects Set up and confirms the warning. **Disable any previous
 ## Development
 
 See [preview/README.md](preview/README.md). Run `npm ci`, `npx playwright install chromium`, `npm test`, `npm run test:e2e`, and `npm run test:visual` (Ubuntu 24.04 for matching visual baselines). CI uploads the standalone JavaScript and offline HTML after checks pass.
+
+Source modules separate schedule encoding, automation generation, provisioning, storage, rendering, dialogs and the configuration editor. The original prototype is retained in Git history, not in the active source tree.

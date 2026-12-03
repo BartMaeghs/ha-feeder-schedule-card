@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-const card=page=>page.locator('feeder-schedule-card').first();
+import {card,external,failNext} from '../support/preview.mjs';
 async function open(page,width,theme,setup=''){
   await page.setViewportSize({width,height:width<=390?740:900});
   await page.goto('/?theme='+theme+setup);
@@ -11,9 +11,6 @@ async function open(page,width,theme,setup=''){
 async function screenshot(page,c,name){
   await page.mouse.move(0,0);
   await expect(c).toHaveScreenshot(name+'.png');
-}
-async function external(page,value){
-  await page.evaluate(value=>{const s=window.preview.simulator;s.externalState(s.helper,value);},value);
 }
 for(const width of [320,390,768,1440]){
   for(const theme of ['light','dark']){
@@ -54,7 +51,7 @@ for(const theme of ['light','dark']){
   });
   test('save failure '+theme,async({page})=>{
     const c=await open(page,390,theme);
-    await page.evaluate(()=>window.preview.simulator.failNext('SERVICE','input_text.set_value'));
+    await failNext(page,'SERVICE','input_text.set_value');
     await c.getByRole('button',{name:'Increase portions',exact:true}).first().click();
     await expect(c.getByRole('alert')).toContainText('Simulated request failure');
     await screenshot(page,c,'save-error-390-'+theme);

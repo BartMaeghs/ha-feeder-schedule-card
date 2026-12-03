@@ -1,0 +1,2 @@
+const icons={cat:'<path d="M12 5c-1.6 0-3 .4-4.1 1L4 3v8c0 5 3.6 9 8 9s8-4 8-9V3l-3.9 3A9 9 0 0 0 12 5Z"/><path d="M8 13h.01M16 13h.01M11 16h2"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7m4-7v7"/>',feed:'<path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M20 3c-3 0-5 3-5 7v3h5m0-10v18"/>'};
+export const icon=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;

@@ -1,5 +1,7 @@
 // In-memory Home Assistant API double. No network, credentials or hardware.
-import {setupId, buildAutomation} from '../src/schedule-backend.mjs';
+import {setupId,helperName,managedAutomationId} from '../src/identity.mjs';
+import {MAX_HELPER_LENGTH,MAX_PORTIONS} from '../src/constants.mjs';
+import {buildAutomation} from '../src/automation.mjs';
 
 export const DEFAULT_FEEDER='number.preview_feeder';
 export const SAMPLE_SCHEDULE='[["07:00",2,1],["18:00",2,1]]';
@@ -9,15 +11,15 @@ const fail=(status,message)=>Object.assign(new Error(message),{status});
 export function createSimulator({provisioned=true, schedule=SAMPLE_SCHEDULE, latency=0}={}) {
   const states={}, helpers=[], registry=[], automations=new Map(), listeners=new Set();
   const calls=[], feedCommands=[], failures=[];
-  const id=setupId(DEFAULT_FEEDER), helper='input_text.feeder_schedule_'+id;
-  const automation='automation.feeder_schedule_'+id;
-  const automationId='feeder_schedule_'+id;
+  const id=setupId(DEFAULT_FEEDER), automationId=managedAutomationId(id);
+  const helper='input_text.'+automationId;
+  const automation='automation.'+automationId;
   let delay=latency;
   function setState(entity_id,state,attributes={}){
     states[entity_id]={entity_id,state:String(state),attributes:{...attributes}};
   }
-  setState(DEFAULT_FEEDER,'1',{friendly_name:'Preview feeder',min:1,max:5,step:1});
-  setState('number.other_preview_feeder','1',{friendly_name:'Second preview feeder',min:1,max:5,step:1});
+  setState(DEFAULT_FEEDER,'1',{friendly_name:'Preview feeder',min:1,max:MAX_PORTIONS,step:1});
+  setState('number.other_preview_feeder','1',{friendly_name:'Second preview feeder',min:1,max:MAX_PORTIONS,step:1});
   const slug=s=>s.toLowerCase().replace(/[^a-z0-9_]+/g,'_').replace(/^_+|_+$/g,'');
   function addHelper(data){
     const base=slug(data.name);let key=base,n=2;
@@ -37,7 +39,7 @@ export function createSimulator({provisioned=true, schedule=SAMPLE_SCHEDULE, lat
     setState(entry.entity_id,old?.state??'on',{id:key,friendly_name:body.alias});
   }
   if(provisioned){
-    addHelper({name:'Feeder Schedule '+id,min:0,max:255,mode:'text',icon:'mdi:calendar-clock'});
+    addHelper({name:helperName(id),min:0,max:MAX_HELPER_LENGTH,mode:'text',icon:'mdi:calendar-clock'});
     states[helper].state=schedule;
     putAutomation(automationId,buildAutomation({title:'Cat feeder',feeder:DEFAULT_FEEDER,helper,setup_id:id}));
   }
@@ -73,7 +75,7 @@ export function createSimulator({provisioned=true, schedule=SAMPLE_SCHEDULE, lat
         if(payload.type==='config/entity_registry/list')return copy(registry);
         if(payload.type==='input_text/create'){
           const {type,...data}=payload;
-          if(!data.name||data.max>255||data.min<0||data.min>data.max)throw fail(400,'Invalid input_text config');
+          if(!data.name||data.max>MAX_HELPER_LENGTH||data.min<0||data.min>data.max)throw fail(400,'Invalid input_text config');
           const item=addHelper(data);publish();return copy(item);
         }
         throw fail(400,'Unsupported websocket request: '+payload.type);
@@ -109,6 +111,7 @@ export function createSimulator({provisioned=true, schedule=SAMPLE_SCHEDULE, lat
     setLatency(ms){if(!Number.isFinite(ms)||ms<0)throw Error('Invalid latency');delay=ms;},
     failNext(kind,key,{status=503,message='Simulated request failure'}={}){failures.push({kind,key,status,message});},
     // External changes are intentionally allowed to contain malformed state.
-    externalState(entity,value){if(!states[entity])throw fail(404,'Entity not found');states[entity].state=String(value);publish();}
+    externalState(entity,value){if(!states[entity])throw fail(404,'Entity not found');states[entity].state=String(value);publish();},
+    externalAttributes(entity,attributes){if(!states[entity])throw fail(404,'Entity not found');states[entity].attributes=copy(attributes);publish();}
   };
 }

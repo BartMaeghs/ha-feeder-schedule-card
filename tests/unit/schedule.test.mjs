@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MAX_ROWS, setupId, encodeSchedule, decodeSchedule, buildAutomation} from '../../src/schedule-backend.mjs';
+import {MAX_ROWS} from '../../src/constants.mjs';
+import {setupId} from '../../src/identity.mjs';
+import {encodeSchedule, decodeSchedule} from '../../src/schedule.mjs';
+import {buildAutomation} from '../../src/automation.mjs';
 
 const row = (time='07:00', portions=2, enabled=true)=>({time,portions,enabled});
 test('empty schedule round trips',()=>{
