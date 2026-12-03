@@ -60,7 +60,7 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 14
-      - name: Publish tested JavaScript bundle
+      - name: Publish tested JavaScript bundle and offline preview
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
@@ -69,7 +69,7 @@ jobs:
           if [[ "$RELEASE_TAG" == *-* ]]; then
             flags+=(--prerelease)
           fi
-          gh release create "$RELEASE_TAG" dist/feeder-schedule-card.js \
+          gh release create "$RELEASE_TAG" dist/feeder-schedule-card.js dist-preview/feeder-schedule-card-preview.html \
             --verify-tag --title "$RELEASE_TAG" --generate-notes "${flags[@]}"
 
   validate-hacs:

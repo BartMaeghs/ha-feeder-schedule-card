@@ -2,6 +2,10 @@
 
 Development preview of a standalone Home Assistant dashboard card. No cloud service or additional runtime integration is required.
 
+## Try the offline preview
+
+Download `feeder-schedule-card-preview.html` from a published [release](https://github.com/BartMaeghs/ha-feeder-schedule-card/releases) and open it directly in a browser. It contains the same compiled card and a simulated Home Assistant environment. It requires no installation or network connection and cannot dispense actual food. Before the first release, the preview is available from successful CI runs.
+
 ## Before testing on Home Assistant
 
 This is alpha software, not yet hardware-validated. Select a **dummy number entity first** using the card editor. Do not select a live feeder until native scheduling, permissions, restart recovery and hardware behaviour have been verified.
@@ -44,6 +48,6 @@ The root `hacs.json` declares the exact JavaScript release filename. Normal CI v
 
 Before the first release, merge the approved changes to main, make the repository public and add relevant GitHub topics (for example `home-assistant`, `hacs` and `lovelace`). The repository must have a description, README and enabled issues. No release is created merely by pushing to develop or main.
 
-To publish, create and push a version tag matching `package.json` and `package-lock.json` on a commit contained in main, e.g. `v0.1.0-alpha.1`. The Release workflow checks those prerequisites, runs all tests against the tag, then publishes only `dist/feeder-schedule-card.js` as a GitHub release asset. Tags with a pre-release suffix are published as pre-releases. The workflow never overwrites existing releases.
+To publish, create and push a version tag matching `package.json` and `package-lock.json` on a commit contained in main, e.g. `v0.1.0-alpha.1`. The Release workflow checks those prerequisites, runs all tests against the tag, then publishes `dist/feeder-schedule-card.js` and `dist-preview/feeder-schedule-card-preview.html` as separate GitHub release assets. HACS selects only the JavaScript file named in `hacs.json`; the HTML is an optional offline demonstration. Tags with a pre-release suffix are published as pre-releases. The workflow never overwrites existing releases.
 
 The official HACS validator runs after publication because it needs a public repository and a downloadable release asset. If validation fails, investigate before recommending installation; the release already exists. Re-run the failed validation job separately rather than recreating the release. A successful validator is not a substitute for live Home Assistant integration testing.
