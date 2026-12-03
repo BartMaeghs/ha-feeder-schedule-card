@@ -1,53 +1,134 @@
 # Feeder Schedule Card
 
-Development preview of a standalone Home Assistant dashboard card. No cloud service or additional runtime integration is required.
+[![CI](https://github.com/BartMaeghs/ha-feeder-schedule-card/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BartMaeghs/ha-feeder-schedule-card/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/BartMaeghs/ha-feeder-schedule-card?include_prereleases)](https://github.com/BartMaeghs/ha-feeder-schedule-card/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![HACS: Custom repository](https://img.shields.io/badge/HACS-custom%20repository-blue)](#installation)
 
-## Try the offline preview
+A standalone Home Assistant dashboard card for scheduling automatic pet feedings and dispensing portions manually. Edit meals directly from your dashboard without having to edit automations or manage individual time helpers.
 
-Download `feeder-schedule-card-preview.html` from a published [release](https://github.com/BartMaeghs/ha-feeder-schedule-card/releases) and open it directly in a browser. It contains the same compiled card and a simulated Home Assistant environment. It requires no installation or network connection and cannot dispense actual food. Before the first release, the preview is available from successful CI runs.
+<p align="center">
+  <img src="tests/visual/baselines/default-390-light.png" width="320" alt="Feeder Schedule Card in light mode">
+  <img src="tests/visual/baselines/default-390-dark.png" width="320" alt="Feeder Schedule Card in dark mode">
+</p>
 
-## Before testing on Home Assistant
+**[Try the interactive offline preview](https://github.com/BartMaeghs/ha-feeder-schedule-card/releases)** · [Installation](#installation) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
-This is alpha software, not yet hardware-validated. Select a **dummy number entity first** using the card editor. Do not select a live feeder until native scheduling, permissions, restart recovery and hardware behaviour have been verified.
+> [!WARNING]
+> **Alpha software.** The interface has been tested with a simulator, but live Home Assistant scheduling, permissions, restart recovery and physical feeder behaviour have not yet been verified. Start with a dummy number entity. Do not rely on this card for unattended feeding until you have tested your installation.
 
-### Installation via HACS (once a public release exists)
+## Features
 
-1. Open HACS, choose **Custom repositories**, and add `https://github.com/BartMaeghs/ha-feeder-schedule-card` with category **Dashboard**.
-2. Download a published version of Feeder Schedule Card. Enable pre-release versions if installing an alpha.
-3. Refresh the dashboard and add Feeder Schedule Card in the card editor (or use `type: custom:feeder-schedule-card` in a manual card).
-4. Select the dummy feeder and follow the setup instructions below.
+- Up to 18 daily feeding times with individual portion counts and on/off switches.
+- Scrollable 24-hour time picker and chronological sorting.
+- Automatic saving, with error recovery and conflict detection.
+- Manual feeding with a confirmation dialog.
+- One-time administrator setup that creates the required native helper and automation.
+- Schedule editing and manual feeding by non-admin users with appropriate entity permissions.
+- Responsive layout, touch controls and light/dark theme support.
+- Scheduling runs in Home Assistant, not in an open browser tab. No additional runtime integration or cloud service is required by the card.
 
-HACS installs the compiled JavaScript from the release; no separate integration, npm installation or source files are required. The default branch is not offered as an installable version.
+<p align="center">
+  <img src="tests/visual/baselines/time-picker-320-light.png" width="260" alt="Time selection dialog with hour and minute wheels">
+  <img src="tests/visual/baselines/manual-dialog-320-dark.png" width="260" alt="Manual feeding confirmation dialog">
+</p>
 
-### Manual development installation
+## Try it without installing
 
-Before the repository has a public release, download `feeder-schedule-card.js` from a successful Actions run and register it as a JavaScript module dashboard resource. Add `type: custom:feeder-schedule-card` and select the dummy feeder.
+Download **`feeder-schedule-card-preview.html`** from the [releases page](https://github.com/BartMaeghs/ha-feeder-schedule-card/releases) and open it directly in a browser. The preview includes the actual production card and an isolated, simulated Home Assistant environment. It requires no network connection, login or installation and cannot dispense actual food. Changes reset on reload.
 
-An administrator selects Set up and confirms the warning. **Disable any previous feeding automation for the selected feeder first.** Setup creates one native input_text helper (255 characters) and one native time-pattern automation. It starts with an empty schedule; it never imports an old automation or silently reactivates a non-empty orphaned schedule. A normal user with entity control permissions can edit the helper and issue manual commands. Admin access is required to inspect automation configuration.
+Before the first published release, both the preview and the JavaScript bundle are available from successful [CI runs](https://github.com/BartMaeghs/ha-feeder-schedule-card/actions/workflows/ci.yml).
 
-## Behaviour and limitations
+## Requirements
 
-- 18 rows, 1–5 portions within the number entity's range, 24-hour local time. No duplicate active times.
-- The automation validates the entire schedule, skips invalid/unavailable data, and ignores manual automation execution. A repeated DST hour uses the first occurrence; nonexistent times in spring and times missed while Home Assistant is stopped are skipped, not caught up. Native execution still needs integration testing.
-- Schedule writes are serialized within one page and across same-origin tabs when Web Locks are supported. Conflicts are checked before and after the write. Independent devices do not have atomic compare-and-swap; simultaneous edits may still overwrite each other. Use one editor at a time.
-- The text helper uses Home Assistant state restoration. A sudden outage can lose recent state. Verify the schedule after restarting or restoring a backup. A browser save is not proof of durable disk persistence.
-- Avoid renaming or deleting managed entities, changing their configuration, or changing the feeder's entity ID. The card identifies managed entities using a stable feeder-derived ID and helper name; the administrator checks the automation definition on load. Do not automatically overwrite a modified automation. The original managed automation stays in HA if a card is removed or switched to another feeder.
-- Manual feed sends a single service request. A connection error can mean its outcome is unknown. Check the physical feeder before retrying. Service acceptance is not proof of food dispensing.
-- A failed schedule save is shown in the card. On dashboard removal a pending save is attempted and a failure raises a HA notification; closing a tab or abrupt power/network loss cannot guarantee delivery. Check the stored schedule.
-- Never expose the preview to a real feeder; the simulator cannot execute Home Assistant's actual Jinja or verify authorization.
+- Home Assistant with a dashboard and an administrator account for initial setup.
+- A feeder already exposed as a writable `number.*` entity where setting the value dispenses the specified number of portions. Merely changing a configuration number is not sufficient.
+- An integer minimum and a step of 1, with a supported portion range intersecting 1–5. The card respects the entity's minimum and maximum within those limits.
+
+The card does not pair feeders or replace their existing device integration. Compatibility is determined by the entity's behaviour rather than the brand. No minimum Home Assistant version or verified hardware compatibility list has been established yet.
+
+## Installation
+
+### HACS
+
+Once a public release is available:
+
+1. Open HACS and select **Custom repositories** from the menu.
+2. Add `https://github.com/BartMaeghs/ha-feeder-schedule-card` as a **Dashboard** repository.
+3. Find Feeder Schedule Card and download a published version. Enable pre-releases if necessary to select an alpha version.
+4. Refresh the browser, then add the card to your dashboard.
+
+This is a custom HACS repository, not a listing in the default HACS catalogue. HACS installs the compiled JavaScript asset; the HTML preview is optional.
+
+### Manual installation
+
+1. Download `feeder-schedule-card.js` from a [release](https://github.com/BartMaeghs/ha-feeder-schedule-card/releases) or successful CI run.
+2. Place it in the `www/` folder next to Home Assistant's `configuration.yaml`. Restart Home Assistant if you have just created that folder.
+3. Go to **Settings → Dashboards → Resources** (in the menu) and add `/local/feeder-schedule-card.js` as a **JavaScript module**.
+4. Refresh your browser.
+
+For YAML-managed resources, follow the [Home Assistant resource registration documentation](https://contributors.home-assistant.io/frontend/custom-ui/resources/). Do not register both a manually installed and a HACS-installed copy.
+
+## Configuration
+
+### Add the card
+
+Edit your dashboard, select **Add card**, search for **Feeder Schedule Card**, and choose a title and your dummy feeder entity in the visual editor. Alternatively, add a manual card:
+
+```yaml
+type: custom:feeder-schedule-card
+title: Cat feeder
+feeder: number.test_feeder
+```
+
+| Option | Required | Description |
+| --- | --- | --- |
+| `type` | Yes | `custom:feeder-schedule-card` |
+| `title` | No | Card heading; defaults to Cat feeder. |
+| `feeder` | Yes | Entity ID of the number entity that dispenses portions. |
+
+### First-time setup
+
+1. Save the dashboard configuration and open it as an administrator.
+2. Make sure no other feeding schedule targets the selected entity. **Disable any previous feeding automation for that entity before setup.** When using a separate dummy entity, leave the real feeder's existing automation alone.
+3. Select **Set up** and confirm the warning. The card creates one native text helper and one scheduling automation.
+4. Add a feeding time, select the desired time and portions, and verify the schedule is saved.
+
+Setup starts with an empty schedule; previous feeding automations are not imported. Other users with the necessary entity permissions can then use the card without editing the dashboard or automation configuration.
+
+## Using the card
+
+Select a time to open the hour and minute wheels. Use the minus and plus buttons to change portions, the switch to enable or disable a meal, and the trash icon to remove it. Changes are saved automatically. New entries start at 00:00 with the minimum supported portion count and are enabled by default; change or disable an active midnight entry before adding another.
+
+To dispense food manually, select the portion count, choose **Feed now**, and confirm. A sent command does not prove that the feeder physically dispensed food.
+
+## Important information
+
+- Keep Home Assistant running for scheduled meals. Missed times are not caught up; daylight-saving times that occur twice are intended to run only on the first occurrence.
+- Check any save error, disabled automation warning or portion-range warning before relying on the schedule. If a feeding command's outcome is unknown, check the physical feeder before retrying.
+- Edit the schedule from one device at a time. Conflict checks cannot make writes from independent devices atomic.
+- Verify stored schedules after a restart, sudden power loss or backup restore. Recent changes may not survive an abrupt outage.
+- Do not rename or manually edit the managed helper or automation. Removing the card, uninstalling its resource or selecting another feeder does **not** disable existing feeding schedules.
+
+See [architecture and limitations](docs/architecture.md) for implementation details.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| Card not found | Verify the dashboard JavaScript resource is loaded, then refresh the browser. For manual updates, a version query parameter can bypass a cached copy. |
+| Setup is unavailable | Use an administrator account and select a compatible number entity. |
+| Setup reports missing or conflicting managed entities | Check the existing helper and automation in Home Assistant. Do not recreate or overwrite them without reviewing the stored schedule. |
+| Schedule was not saved | Keep the card open, correct the displayed problem, and retry. If the schedule changed elsewhere, reload and review it before editing again. |
+| Scheduled meals do not run | Check that the managed automation is enabled, Home Assistant is running, the scheduled time is active, and the feeder entity is available with valid portion limits. Review the automation traces. |
+| Manual feeding reports an unknown outcome | Inspect the feeder before retrying; the original request might have succeeded. |
+
+For a reproducible issue, use [GitHub Issues](https://github.com/BartMaeghs/ha-feeder-schedule-card/issues). Include the card version, Home Assistant version, browser, feeder integration and relevant error messages. Remove credentials and other sensitive data.
 
 ## Development
 
-See [preview/README.md](preview/README.md). Run `npm ci`, `npx playwright install chromium`, `npm test`, `npm run test:e2e`, and `npm run test:visual` (Ubuntu 24.04 for matching visual baselines). CI uploads the standalone JavaScript and offline HTML after checks pass.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and tests, [architecture](docs/architecture.md) for the design and [releasing](docs/releasing.md) for distribution.
 
-Source modules separate schedule encoding, automation generation, provisioning, storage, rendering, dialogs and the configuration editor. The original prototype is retained in Git history, not in the active source tree.
+## License
 
-## Releasing
-
-The root `hacs.json` declares the exact JavaScript release filename. Normal CI validates the manifest, package/lockfile versions, compiled bundle and preview before browser tests.
-
-Before the first release, merge the approved changes to main, make the repository public and add relevant GitHub topics (for example `home-assistant`, `hacs` and `lovelace`). The repository must have a description, README and enabled issues. No release is created merely by pushing to develop or main.
-
-To publish, create and push a version tag matching `package.json` and `package-lock.json` on a commit contained in main, e.g. `v0.1.0-alpha.1`. The Release workflow checks those prerequisites, runs all tests against the tag, then publishes `dist/feeder-schedule-card.js` and `dist-preview/feeder-schedule-card-preview.html` as separate GitHub release assets. HACS selects only the JavaScript file named in `hacs.json`; the HTML is an optional offline demonstration. Tags with a pre-release suffix are published as pre-releases. The workflow never overwrites existing releases.
-
-The official HACS validator runs after publication because it needs a public repository and a downloadable release asset. If validation fails, investigate before recommending installation; the release already exists. Re-run the failed validation job separately rather than recreating the release. A successful validator is not a substitute for live Home Assistant integration testing.
+[MIT](LICENSE)
