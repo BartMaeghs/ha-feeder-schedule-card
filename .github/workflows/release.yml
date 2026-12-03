@@ -3,12 +3,13 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -27,21 +28,43 @@ jobs:
           node-version: '24'
           cache: npm
       - name: Check release eligibility
+        id: release
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
           REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        shell: bash
         run: |
+          set -euo pipefail
           if [ "$REPOSITORY_PRIVATE" != "false" ]; then
             echo "HACS releases require a public repository."
             exit 1
           fi
           git merge-base --is-ancestor HEAD origin/main
-          node --input-type=module -e '
+          tag="$(node --input-type=module -e '
             import {readFileSync} from "node:fs";
             const {version} = JSON.parse(readFileSync("package.json", "utf8"));
-            if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) || process.env.RELEASE_TAG !== "v" + version)
-              throw Error("Release tag must match the package version (v" + version + ")");
-          '
+            if (typeof version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version))
+              throw Error("Invalid package version");
+            const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+            if (lock.version !== version || lock.packages[""].version !== version)
+              throw Error("Package and lockfile versions differ");
+            console.log("v" + version);
+          ')"
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch)
+              test "$GITHUB_REF" = refs/heads/main || { echo "Manual releases must run on main."; exit 1; }
+              ;;
+            push)
+              test "$GITHUB_REF" = "refs/tags/$tag" || { echo "Release tag must match the package version ($tag)."; exit 1; }
+              ;;
+            *) echo "Unsupported release trigger."; exit 1 ;;
+          esac
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$(git rev-parse HEAD)" || { echo "Tag $tag points to a different commit."; exit 1; }
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "Expected release tag is missing."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Install development dependencies
         run: npm ci --no-audit --no-fund
       - name: Run unit tests, build and verify release assets
@@ -63,8 +86,29 @@ jobs:
       - name: Publish tested JavaScript bundle and offline preview
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
         run: |
+          set -euo pipefail
+          # Never replace an existing release or tag.
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq "$RELEASE_TAG" <<< "$existing"; then
+            echo "Release $RELEASE_TAG already exists; choose a new version."
+            exit 1
+          fi
+          git fetch origin +refs/heads/main:refs/remotes/origin/main --tags
+          git merge-base --is-ancestor HEAD origin/main
+          commit="$(git rev-parse HEAD)"
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$commit" || { echo "Tag points to a different commit."; exit 1; }
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Create a lightweight tag at the exact tested commit, not a moving branch.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$commit" > /dev/null
+          else
+            echo "Expected release tag is missing."
+            exit 1
+          fi
           flags=()
           if [[ "$RELEASE_TAG" == *-* ]]; then
             flags+=(--prerelease)
