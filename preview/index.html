@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feeder Schedule Card — local preview</title>
+<link rel="stylesheet" href="/preview/preview.css">
+</head>
+<body>
+<main>
+<header><h1>Feeder card preview</h1><p>Simulated Home Assistant. No real feeder is connected.</p></header>
+<div class="toolbar">
+<label>Theme <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label>Role <select id="role"><option value="admin">Administrator</option><option value="user">Regular user</option></select></label>
+<button id="reset">Reset example</button><button id="empty">Unprovisioned setup</button>
+<button id="second">Toggle second card</button>
+</div>
+<section id="cards" aria-label="Card preview"></section>
+<details><summary>Simulator state</summary><pre id="state"></pre></details>
+</main>
+<script type="module" src="/preview/preview.mjs"></script>
+</body>
+</html>

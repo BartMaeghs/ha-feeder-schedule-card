@@ -31,10 +31,23 @@ jobs:
         run: npm run build
       - name: Verify standalone bundle
         run: npm run test:build
+      - name: Build standalone HTML preview
+        run: node scripts/build-preview.mjs
+      - name: Install Chromium for preview smoke test
+        run: npx playwright install --with-deps chromium
+      - name: Verify browser preview
+        run: npx playwright test preview-smoke.spec.mjs standalone-preview.spec.mjs
       - name: Upload development artifact
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: feeder-schedule-card
           path: dist/feeder-schedule-card.js
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload standalone preview
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: dist-preview/feeder-schedule-card-preview.html
+          archive: false
           if-no-files-found: error
           retention-days: 14
