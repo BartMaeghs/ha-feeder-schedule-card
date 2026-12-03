@@ -1,0 +1,19 @@
+{
+  "name": "ha-feeder-schedule-card",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "build": "esbuild src/card.mjs --bundle --minify --format=esm --platform=browser --target=es2020 --outfile=dist/feeder-schedule-card.js",
+    "test:build": "node --test tests/build.test.mjs",
+    "check": "npm test && npm run build && npm run test:build"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "esbuild": "0.28.2"
+  }
+}

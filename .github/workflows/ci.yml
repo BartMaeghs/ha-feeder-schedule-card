@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install development dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run unit tests
+        run: npm test
+      - name: Build standalone card
+        run: npm run build
+      - name: Verify standalone bundle
+        run: npm run test:build
+      - name: Upload development artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: feeder-schedule-card
+          path: dist/feeder-schedule-card.js
+          if-no-files-found: error
+          retention-days: 14
