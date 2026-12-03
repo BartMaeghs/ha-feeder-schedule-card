@@ -9,6 +9,10 @@ test('standalone preview works from disk with no network',async({page,context})=
   expect(page.url()).toMatch(/^file:/);
   const card=page.locator('feeder-schedule-card').first();
   await expect(card.getByRole('button',{name:'Edit feeding time 07:00'})).toBeVisible();
+  await card.getByRole('button',{name:'Edit feeding time 07:00'}).click();
+  await expect(card.getByRole('dialog',{name:'Select feeding time'})).toBeVisible();
+  await card.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(card.getByRole('dialog')).toHaveCount(0);
   await page.locator('#theme').selectOption('dark');
   await expect(page.locator('html')).toHaveClass('dark');
   await page.locator('#role').selectOption('user');

@@ -17,3 +17,13 @@ Each successful CI run uploads `feeder-schedule-card.js` and `feeder-schedule-ca
 To generate locally: `npm ci` then `npm run build:preview`. The output is in `dist-preview/`. The production distribution in `dist/` remains a single JavaScript file. The file-based browser smoke test blocks HTTP(S) requests and exercises the preview directly through a file URL.
 
 `npm run test:preview` builds both versions and runs both browser smoke tests (install Chromium first).
+
+Run the full browser regression suite with `npm run test:e2e` after installing Chromium. The tests use the production bundle, and CI runs them before uploading either artifact.
+
+## Responsive and visual tests
+
+The functional browser suite includes responsive checks at 320, 390, 768 and 1440 CSS pixels in both themes, a 288px dashboard column on desktop, save/synchronization layout stability and mobile touch interactions.
+
+The separate visual suite captures 20 screenshots of the default card, empty/full schedules, time picker, confirmation dialog, save error and setup. CI uses Ubuntu 24.04 and the locked Playwright Chromium version. All 20 approved baselines are committed under `tests/visual/baselines/`. CI always compares them with snapshot updates disabled; missing or changed baselines fail CI. Failed tests upload `browser-test-diagnostics` including expected/actual/diff screenshots when available.
+
+Local commands: `npm run test:visual:candidates` generates or replaces local reference files for review; `npm run test:visual` compares without updating. Generate approved baselines on the same OS and Chromium version as CI to avoid platform font differences. Do not commit generated screenshots without reviewing them.

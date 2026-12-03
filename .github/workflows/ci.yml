@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   test-and-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
@@ -33,10 +33,20 @@ jobs:
         run: npm run test:build
       - name: Build standalone HTML preview
         run: node scripts/build-preview.mjs
-      - name: Install Chromium for preview smoke test
+      - name: Install Chromium for browser tests
         run: npx playwright install --with-deps chromium
-      - name: Verify browser preview
-        run: npx playwright test preview-smoke.spec.mjs standalone-preview.spec.mjs
+      - name: Run browser regression tests
+        run: npx playwright test
+      - name: Compare approved visual baselines
+        run: npx playwright test --config playwright.visual.config.mjs --update-snapshots=none
+      - name: Upload failed browser test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: browser-test-diagnostics
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload development artifact
         uses: actions/upload-artifact@v7.0.2
         with:
