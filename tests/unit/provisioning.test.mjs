@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {provision,saveSchedule,setupId} from '../../src/schedule-backend.mjs';
+import {provision,saveSchedule,setupId,verifyManagedAutomation} from '../../src/schedule-backend.mjs';
 
 const feeder='number.cat', id=setupId(feeder);
 const helper='input_text.feeder_schedule_'+id;
@@ -125,4 +125,39 @@ test('validation failure makes no network requests',async()=>{
   const m=mock();
   await assert.rejects(saveSchedule(m.hass,helper,[{...rows[0],portions:6}],'[]'));
   assert.equal(m.calls.length,0);
+});
+
+test('simultaneous provisioning in the same browser creates one helper and automation',async()=>{
+  const m=mock();
+  await Promise.all([provision(m.hass,config),provision(m.hass,config)]);
+  assert.equal(count(m,'WS','input_text/create'),1);
+  assert.equal(count(m,'POST',endpoint),1);
+});
+test('simultaneous different writes are serialized and the second conflicts',async()=>{
+  const m=mock();m.value='[]';
+  const results=await Promise.allSettled([saveSchedule(m.hass,helper,rows,'[]'),saveSchedule(m.hass,helper,[{...rows[0],portions:4}],'[]')]);
+  assert.equal(results[0].status,'fulfilled');
+  assert.equal(results[1].status,'rejected');
+  assert.match(results[1].reason.message,/changed elsewhere/);
+  assert.equal(m.value,raw);
+  assert.equal(count(m,'SERVICE','input_text'),1);
+});
+test('changed configuration invalidates pending writes before service call',async()=>{
+  const m=mock();m.value='[]';let checks=0;
+  await assert.rejects(saveSchedule(m.hass,helper,rows,'[]',undefined,()=>{if(++checks===2)throw Error('Stale configuration');}),/Stale configuration/);
+  assert.equal(count(m,'SERVICE','input_text'),0);
+});
+test('orphaned nonempty schedule is not reactivated by setup',async()=>{
+  const m=mock();m.failPost=true;await assert.rejects(provision(m.hass,config));
+  m.failPost=false;m.value=raw;
+  await assert.rejects(provision(m.hass,config),/non-empty schedule/);
+  assert.equal(m.stored,null);
+});
+test('administrator verification detects a modified automation; regular user does not read config',async()=>{
+  const m=mock();await provision(m.hass,config);
+  await verifyManagedAutomation(m.hass,config,helper);
+  m.stored.actions[3].target.entity_id='number.other';
+  await assert.rejects(verifyManagedAutomation(m.hass,config,helper),/differs/);
+  const u=mock({admin:false});await verifyManagedAutomation(u.hass,config,helper);
+  assert.equal(u.calls.length,0);
 });

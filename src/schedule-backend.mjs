@@ -1,5 +1,20 @@
 /* Native Home Assistant storage and provisioning. No browser-side schedule storage. */
 export const MAX_ROWS = 18;
+export const MAX_PORTIONS = 5;
+export const SAVE_DELAY_MS = 450;
+
+// Same-module serialization, with cross-tab Web Locks where available.
+// This does not make the Home Assistant helper API atomic across devices.
+const queues=new Map();
+function exclusive(key,task){
+  const previous=queues.get(key)||Promise.resolve();
+  const run=previous.catch(()=>{}).then(()=>{
+    const locks=globalThis.navigator?.locks;
+    return locks?locks.request('feeder-schedule-card:'+key,task):task();
+  });
+  queues.set(key,run);
+  return run.finally(()=>{if(queues.get(key)===run)queues.delete(key);});
+}
 const timeRE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const entityRE = /^[a-z_]+\.[a-z0-9_]+$/;
 const setupRE = /^[a-z0-9]{16,40}$/;
@@ -19,7 +34,7 @@ export function encodeSchedule(rows, limits={min:1,max:5}) {
   if (!Array.isArray(rows) || rows.length > MAX_ROWS) throw Error('At most 18 feeding times are supported.');
   const seen = new Set();
   const values = rows.map(r => {
-    if (!r || typeof r.time !== 'string' || !timeRE.test(r.time) || !Number.isInteger(r.portions) || r.portions < Math.max(1,limits.min) || r.portions > Math.min(5,limits.max) || typeof r.enabled !== 'boolean') throw Error('Invalid feeding time, portion count or enabled state.');
+    if (!r || typeof r.time !== 'string' || !timeRE.test(r.time) || !Number.isInteger(r.portions) || r.portions < Math.max(1,limits.min) || r.portions > Math.min(MAX_PORTIONS,limits.max) || typeof r.enabled !== 'boolean') throw Error('Invalid feeding time, portion count or enabled state.');
     if (r.enabled && seen.has(r.time)) throw Error('Duplicate active feeding time: '+r.time);
     if (r.enabled) seen.add(r.time);
     return [r.time,r.portions,r.enabled?1:0];
@@ -72,7 +87,7 @@ export function buildAutomation({title,feeder,helper,setup_id}) {
     triggers:[{trigger:'time_pattern',minutes:'/1',seconds:0,id:'feeder_tick'}],
     conditions:[],
     actions:[
-      {condition:'template',value_template:"{{ trigger is defined and trigger.platform | default('') == 'time_pattern' and trigger.id | default('') == 'feeder_tick' and trigger.now is defined }}"},
+      {condition:'template',value_template:"{{ trigger is defined and trigger.platform | default('') == 'time_pattern' and trigger.id | default('') == 'feeder_tick' and trigger.now is defined and trigger.now.fold == 0 }}"},
       {variables:{portions:template}},
       {condition:'template',value_template:'{{ portions | int(default=0) > 0 and portions | int(default=0) <= 5 }}'},
       {action:'number.set_value',target:{entity_id:feeder},data:{value:'{{ portions | int }}'}}
@@ -81,7 +96,21 @@ export function buildAutomation({title,feeder,helper,setup_id}) {
   };
 }
 const canonical = obj => JSON.stringify(obj,(_,v)=>v && typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
-export async function provision(hass, config) {
+export async function provision(hass,config){
+  const feeder=checkEntity(config.feeder,'number');
+  return exclusive('setup:'+feeder,()=>provisionLocked(hass,config));
+}
+function assertAutomation(existing,expected){
+  const {id:ignored,...actual}=existing;
+  if(canonical({...actual,alias:expected.alias})!==canonical(expected)) throw Error('Existing managed automation differs from the expected definition. No overwrite performed.');
+}
+export async function verifyManagedAutomation(hass,config,helper){
+  if(!hass.user?.is_admin)return;
+  const id=setupId(config.feeder);
+  const actual=await hass.callApi('GET','config/automation/config/feeder_schedule_'+id);
+  assertAutomation(actual,buildAutomation({...config,helper,setup_id:id}));
+}
+async function provisionLocked(hass, config) {
   if(!hass.user?.is_admin) throw Error('An administrator must set up this card.');
   const feeder=checkEntity(config.feeder,'number'), id=config.setup_id ?? setupId(feeder);
   if(typeof id!=='string'||!setupRE.test(id)) throw Error('Save the card configuration with a valid setup ID first.');
@@ -98,39 +127,47 @@ export async function provision(hass, config) {
   if(matches.length>1) throw Error('Multiple managed helpers found. Resolve duplicates before setup.');
   if(existing&&!matches.length) throw Error('Managed automation exists but its helper is missing. Restore or remove it manually.');
   let item=matches[0];
-  if(!item) item=await hass.callWS({type:'input_text/create',name,min:0,max:255,mode:'text',icon:'mdi:calendar-clock'});
-  if(!item?.id||Number(item.max)!==255||item.initial!=null) throw Error('Unexpected helper configuration; no automation was changed.');
+  if(!item){
+    item=await hass.callWS({type:'input_text/create',name,min:0,max:255,mode:'text',icon:'mdi:calendar-clock'});
+    const after=await hass.callWS({type:'input_text/list'});
+    if(after.filter(h=>h.name===name).length!==1)throw Error('Multiple managed helpers found. Resolve duplicates before setup.');
+  }
+  if(!item?.id||Number(item.max)!==255||Number(item.min)!==0||item.mode!=='text'||item.initial!=null) throw Error('Unexpected helper configuration; no automation was changed.');
   const registry=await hass.callWS({type:'config/entity_registry/list'});
   const entry=registry.find(e=>e.platform==='input_text'&&e.unique_id===item.id&&e.entity_id.startsWith('input_text.'));
   if(!entry) throw Error('Helper was created but is not registered yet. Retry setup.');
   const helper=checkEntity(entry.entity_id,'input_text');
   const expected=buildAutomation({...config,feeder,helper,setup_id:id});
-  if(existing) {
-    const {id:ignored,...actual}=existing;
-    // Do not overwrite another automation or silently change its feeder.
-    if(canonical({...actual,alias:expected.alias})!==canonical(expected)) throw Error('Existing managed automation differs from the expected definition. No overwrite performed.');
-  }
+  if(existing)assertAutomation(existing,expected);
   // An empty or unknown new helper cannot trigger anything. Initialize only a blank
   // helper when creating an automation; never reset an existing schedule.
   if(!existing) {
     const state=await hass.callApi('GET','states/'+helper);
     if(state.state===''||state.state==='unknown') await hass.callService('input_text','set_value',{value:'[]'},{entity_id:helper});
-    else decodeSchedule(state.state);
-    await hass.callApi('POST',endpoint,expected);
+    else if(decodeSchedule(state.state).length)throw Error('An existing non-empty schedule has no automation. Clear it manually before setup to avoid unexpected feeding.');
+    // Recheck before creation in case another administrator completed setup.
+    let concurrent=null;
+    try{concurrent=await hass.callApi('GET',endpoint);}catch(e){if(Number(e.status??e.status_code)!==404)throw e;}
+    if(concurrent)assertAutomation(concurrent,expected);
+    else await hass.callApi('POST',endpoint,expected);
   }
   const automations=await hass.callWS({type:'config/entity_registry/list'});
   const automation=automations.find(e=>e.platform==='automation'&&e.unique_id===automationId&&e.entity_id.startsWith('automation.'));
   if(!automation) throw Error('Automation created but not registered yet. Retry setup.');
   return {helper,automation:automation.entity_id,setup_id:id};
 }
-export async function saveSchedule(hass, helper, rows, expected, limits) {
+export async function saveSchedule(hass, helper, rows, expected, limits, beforeWrite=()=>{}) {
   checkEntity(helper,'input_text');
   const value=encodeSchedule(rows,limits);
+  return exclusive('save:'+helper,async()=>{
+    beforeWrite();
   const current=await hass.callApi('GET','states/'+helper);
   if(current.state===value) return value;
   if(current.state!==expected) throw Error('Schedule changed elsewhere. Reload before editing again.');
+  beforeWrite();
   await hass.callService('input_text','set_value',{value},{entity_id:helper});
   const stored=await hass.callApi('GET','states/'+helper);
   if(stored.state!==value) throw Error('Schedule write could not be verified. Reload before editing again.');
   return value;
+  });
 }

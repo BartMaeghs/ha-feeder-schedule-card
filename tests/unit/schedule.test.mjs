@@ -60,3 +60,8 @@ test('generated automation runs each minute, guards manual execution, and target
   assert.deepEqual(a.actions[3],{action:'number.set_value',target:{entity_id:'number.cat'},data:{value:'{{ portions | int }}'}});
   assert.throws(()=>buildAutomation({feeder:"number.cat')",helper:'input_text.schedule',setup_id:setupId('number.cat')}));
 });
+
+test('scheduled trigger excludes the repeated daylight-saving hour',()=>{
+  const a=buildAutomation({feeder:'number.cat',helper:'input_text.cat_schedule',setup_id:setupId('number.cat')});
+  assert.match(a.actions[0].value_template,/trigger\.now\.fold == 0/);
+});

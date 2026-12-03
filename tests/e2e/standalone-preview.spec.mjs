@@ -27,6 +27,7 @@ test('standalone preview works from disk with no network',async({page,context})=
   await page.locator('#role').selectOption('admin');
   await page.locator('#empty').click();
   await card.getByRole('button',{name:'Set up',exact:true}).click();
+  await card.getByRole('dialog',{name:'Set up feeding schedule'}).getByRole('button',{name:'Set up',exact:true}).click();
   await expect(card.getByText('No scheduled feedings')).toBeVisible();
   await expect(second.getByText('No scheduled feedings')).toBeVisible();
   expect(await page.evaluate(()=>window.preview.simulator.helpers.length)).toBe(1);

@@ -193,7 +193,7 @@ test('manual feeding failure is visible and is not retried automatically',async(
   const c=await open(page);
   await failNext(page,'SERVICE','number.set_value');
   await button(c,'Feed now').click();await button(c,'Confirm').click();
-  await expect(c.getByRole('alert')).toHaveText('Simulated request failure');
+  await expect(c.getByRole('alert')).toHaveText('Feeding outcome unknown. Check the feeder before trying again. Simulated request failure');
   expect(await feeds(page)).toEqual([]);
   await expect(button(c,'Feed now')).toBeEnabled();
   expect((await calls(page)).filter(x=>x.key==='number.set_value')).toHaveLength(1);
@@ -224,6 +224,7 @@ test('regular user cannot provision; administrator can; remount reuses schedule'
   await expect(button(c,'Set up')).toHaveCount(0);
   await page.locator('#role').selectOption('admin');
   await button(c,'Set up').click();
+  await c.getByRole('dialog',{name:'Set up feeding schedule'}).getByRole('button',{name:'Set up',exact:true}).click();
   await expect(c.getByText('No scheduled feedings')).toBeVisible();
   await button(c,'Add feeding time').click();await expectSchedule(page,[['00:00',1,1]]);
   await page.locator('#role').selectOption('user');
@@ -240,9 +241,11 @@ test('failed provisioning can resume without creating another helper',async({pag
     s.failNext('POST','config/automation/config/'+s.automation.slice('automation.'.length));
   });
   await button(c,'Set up').click();
+  await c.getByRole('dialog',{name:'Set up feeding schedule'}).getByRole('button',{name:'Set up',exact:true}).click();
   await expect(c.getByRole('alert')).toContainText('Simulated request failure');
   expect(await page.evaluate(()=>window.preview.simulator.helpers.length)).toBe(1);
   await button(c,'Set up').click();
+  await c.getByRole('dialog',{name:'Set up feeding schedule'}).getByRole('button',{name:'Set up',exact:true}).click();
   await expect(c.getByText('No scheduled feedings')).toBeVisible();
   expect(await page.evaluate(()=>[window.preview.simulator.helpers.length,window.preview.simulator.automations.length])).toEqual([1,1]);
 });
@@ -320,4 +323,23 @@ test('time picker is modal, opens at existing time and Escape cancels without wr
   await expect(button(c,'Edit feeding time 18:00')).toBeFocused();
   expect(await schedule(page)).toEqual(INITIAL);
   expect((await calls(page)).filter(x=>x.key==='input_text.set_value')).toEqual([]);
+});
+
+test('setup warning can be cancelled without creating entities',async({page})=>{
+  await page.goto('/?setup=empty');
+  const c=card(page);
+  await button(c,'Set up').click();
+  const dialog=c.getByRole('dialog',{name:'Set up feeding schedule'});
+  await expect(dialog).toContainText('Disable any previous feeding automation');
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  expect(await page.evaluate(()=>[window.preview.simulator.helpers.length,window.preview.simulator.automations.length])).toEqual([0,0]);
+});
+test('failed save after removal reports an unsaved schedule without retrying',async({page})=>{
+  const c=await open(page);
+  await failNext(page,'SERVICE','input_text.set_value');
+  await page.evaluate(()=>{window.detachedWarnings=[];window.addEventListener('hass-notification',e=>window.detachedWarnings.push(e.detail.message));});
+  await button(row(c,0),'Increase portions').click();
+  await c.evaluate(el=>el.remove());
+  await expect.poll(()=>page.evaluate(()=>window.detachedWarnings.length)).toBe(1);
+  expect(await schedule(page)).toEqual(INITIAL);
 });
