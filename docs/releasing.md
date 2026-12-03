@@ -1,6 +1,6 @@
 # Releasing
 
-The root `hacs.json` declares the exact JavaScript release filename. Normal CI validates the manifest, package/lockfile versions, compiled bundle and preview before browser tests.
+The root `hacs.json` declares the exact JavaScript release filename. Normal CI validates the manifest, package/lockfile versions, compiled bundle and preview before browser tests. Both standalone distributions embed the complete MIT license from the root LICENSE file; a build test verifies the notice in each asset.
 
 Before the first release, merge the approved changes to main, make the repository public and add relevant GitHub topics (for example `home-assistant`, `hacs` and `lovelace`). The repository must have a description, README and enabled issues. No release is created merely by pushing to develop or main.
 

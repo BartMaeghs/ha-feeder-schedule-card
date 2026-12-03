@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test tests/unit/*.test.mjs",
-    "build": "esbuild src/card.mjs --bundle --minify --format=esm --platform=browser --target=es2020 --outfile=dist/feeder-schedule-card.js",
+    "build": "node scripts/build-card.mjs",
     "test:build": "node --test tests/build.test.mjs",
     "check": "npm test && npm run build:preview && npm run test:build",
     "preview": "npm run build && node scripts/preview-server.mjs",

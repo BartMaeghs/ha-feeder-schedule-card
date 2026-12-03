@@ -64,3 +64,12 @@ test('HACS manifest targets the tested release bundle and hides branch builds',a
   assert.equal(lock.version,pkg.version);
   assert.equal(lock.packages[''].version,pkg.version);
 });
+
+test('both standalone distributions contain the complete MIT license notice',async()=>{
+  const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
+  const license=(await read('LICENSE')).trim();
+  const bundle=await read('dist/feeder-schedule-card.js');
+  const preview=await read('dist-preview/feeder-schedule-card-preview.html');
+  assert.ok(bundle.startsWith('/*!\n'+license+'\n*/'),'JavaScript license missing or incomplete');
+  assert.ok(preview.includes('/*!\n'+license+'\n*/'),'Offline HTML license missing or incomplete');
+});
