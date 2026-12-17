@@ -18,7 +18,7 @@
     "test:visual:candidates": "npm run build && playwright test --config playwright.visual.config.mjs --update-snapshots=all"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "esbuild": "0.28.2"
   }
 }
